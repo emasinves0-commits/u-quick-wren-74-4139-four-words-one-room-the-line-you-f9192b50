@@ -1,141 +1,84 @@
-// Four Words, One Room — entry writer (fresh cure build).
+// Four Words, One Room: The Line You Said Out Loud — revision build.
 //
-// The whole job of this program is narrow on purpose: take one fixed
-// line of prose, prove it still fits the bounty gate, and drop it on
-// disk byte-for-byte. Nothing here rewrites, trims, or "improves" the
-// text; validation only ever refuses to write.
+// The bounty wants one line of direct speech, said out loud in a room
+// and regretted in the same breath, with at most one sentence of
+// context in front of it. The gate is plain: UTF-8 text, 1 to 140
+// characters, not only whitespace. This program proves the line fits
+// that gate and writes it to /output/entry.txt byte-for-byte, with no
+// trailing newline and no decoration — exactly as the judge reads it.
 
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
-import process from "node:process";
+import { join } from "node:path";
 
-// The entry itself. Kept as a single literal so the bytes that land in
-// entry.txt are exactly the bytes reviewed here — no joins, no trims.
+// The entry. A mother asks who has been paying the mortgage with her
+// son standing right there. The woman answering for him means to
+// cover for him, and the cover is the leak: the payments have been
+// hers since March. The regret is enacted, not described — she hears
+// herself, tries to stop her mother turning toward him ("don't look
+// at him"), and breaks off mid-defense. Room, secret, worst listener,
+// and the wish to unsay it are all inside the line itself.
 const ENTRY =
-  "His mom asked who'd been paying the mortgage, him right there. \"He has. Well, me. I— since March. He didn't want you to—\"";
+  "His mom asked who'd been paying the mortgage, her son right there. \"He has. Well, me. Since March. No — don't look at him. He didn't want—\"";
 
-const MIN_CODE_POINTS = 1;
-const MAX_CODE_POINTS = 140;
+const GATE_MIN = 1;
+const GATE_MAX = 140;
 
-class GateError extends Error {
-  readonly stage: string;
-  constructor(stage: string, detail: string) {
-    super(`${stage}: ${detail}`);
-    this.stage = stage;
-  }
+// Count what the gate counts: Unicode code points, so an em dash is
+// one character here even though it is three bytes on disk.
+function charCount(text: string): number {
+  return [...text].length;
 }
 
-// Count Unicode code points, not UTF-16 units, so an em dash or an
-// astral character is measured the way a reader counts characters.
-function codePointCount(text: string): number {
-  let total = 0;
-  for (const _glyph of text) total += 1;
-  return total;
+function byteCount(text: string): number {
+  return Buffer.byteLength(text, "utf8");
 }
 
-// A string is well-formed UTF-8 text when encoding it and decoding the
-// bytes back yields the identical string. Buffer is a Node global, so
-// this needs no extra import beyond the allowed built-ins.
-function isWellFormedUtf8(text: string): boolean {
-  return Buffer.from(text, "utf8").toString("utf8") === text;
-}
-
+// Refuse to write anything the sealed scorer would mark invalid.
+// Failing loudly here beats shipping a silent zero.
 function assertGate(text: string): void {
-  if (!isWellFormedUtf8(text)) {
-    throw new GateError("gate", "entry is not well-formed UTF-8 text");
+  if (text.trim() === "") {
+    throw new Error("entry is blank; the gate needs real text");
   }
-  const points = codePointCount(text);
-  if (points < MIN_CODE_POINTS || points > MAX_CODE_POINTS) {
-    throw new GateError(
-      "gate",
-      `entry must hold ${MIN_CODE_POINTS}–${MAX_CODE_POINTS} code points, found ${points}`,
-    );
-  }
-  if (text.trim().length === 0) {
-    throw new GateError("gate", "entry is whitespace only");
+  const n = charCount(text);
+  if (n < GATE_MIN || n > GATE_MAX) {
+    throw new Error(`entry is ${n} characters; the gate allows ${GATE_MIN}-${GATE_MAX}`);
   }
 }
 
-// Shape of the piece: one sentence of scene-setting, then speech in
-// double quotes, and the closing quote is the last thing on the page.
-function assertSpeechShape(text: string): void {
-  const openQuote = text.indexOf('"');
-  const closeQuote = text.lastIndexOf('"');
-  if (openQuote === -1 || closeQuote === openQuote) {
-    throw new GateError("shape", "entry needs a pair of double quotes around the speech");
+// The first judging criterion is shape: a quoted line of speech with
+// at most one sentence of context in front of it. Check that shape so
+// a careless edit cannot quietly turn the entry into narration, which
+// loses to any on-subject line.
+function assertSpokenShape(text: string): void {
+  const open = text.indexOf('"');
+  const close = text.lastIndexOf('"');
+  if (open === -1 || close <= open) {
+    throw new Error("entry carries no quoted line of speech");
   }
-
-  const leadIn = text.slice(0, openQuote).trim();
-  const spoken = text.slice(openQuote + 1, closeQuote);
-  const tail = text.slice(closeQuote + 1);
-
-  if (spoken.trim().length === 0) {
-    throw new GateError("shape", "the quoted speech is empty");
+  const spoken = text.slice(open + 1, close).trim();
+  if (spoken === "") {
+    throw new Error("the quoted line is empty");
   }
-  if (tail.trim().length !== 0) {
-    throw new GateError("shape", "text follows the closing quote");
+  const context = text.slice(0, open).trim();
+  const contextSentences = context === "" ? 0 : (context.match(/[.!?]+/g) ?? []).length;
+  if (contextSentences > 1) {
+    throw new Error(`context has ${contextSentences} sentences; at most one is allowed`);
   }
-
-  // Exactly one context sentence before the quote: a single sentence
-  // terminator, and it must be the final character of the lead-in.
-  const terminators = leadIn.match(/[.!?]/g) ?? [];
-  if (terminators.length !== 1 || !leadIn.endsWith(".")) {
-    throw new GateError(
-      "shape",
-      "exactly one context sentence must precede the opening quote",
-    );
+  if (text.slice(close + 1).trim() !== "") {
+    throw new Error("text after the quoted line; nothing may follow it");
   }
-}
-
-// Second-pass hygiene, added after the first draft: a single-line entry
-// must carry no control characters and no doubled spaces, and it must
-// not smuggle in a trailing newline that the writer would then have to
-// strip. Rejecting here keeps writeFileSync a dumb, faithful copy.
-function assertSingleLineHygiene(text: string): void {
-  for (const glyph of text) {
-    const code = glyph.codePointAt(0) ?? 0;
-    if (code < 0x20 || code === 0x7f) {
-      throw new GateError(
-        "hygiene",
-        `control character U+${code.toString(16).toUpperCase().padStart(4, "0")} is not allowed in a one-line entry`,
-      );
-    }
-  }
-  if (text.includes("  ")) {
-    throw new GateError("hygiene", "entry contains a doubled space");
-  }
-  if (text !== text.trim()) {
-    throw new GateError("hygiene", "entry has leading or trailing whitespace");
-  }
-}
-
-function pickOutputDir(): string {
-  const fromEnv = process.env.MAKEFUN_OUTPUT_DIR ?? process.env.OUTPUT_DIR;
-  return resolve(fromEnv && fromEnv.trim() !== "" ? fromEnv : "/output");
 }
 
 function main(): void {
   assertGate(ENTRY);
-  assertSpeechShape(ENTRY);
-  assertSingleLineHygiene(ENTRY);
-
-  const outDir = pickOutputDir();
+  assertSpokenShape(ENTRY);
+  const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? process.env.OUTPUT_DIR ?? "/output";
   mkdirSync(outDir, { recursive: true });
-
-  const target = join(outDir, "entry.txt");
-  // No trailing newline: the file is the entry and nothing else.
-  writeFileSync(target, ENTRY, "utf8");
-  chmodSync(target, 0o644);
-
-  const bytes = Buffer.byteLength(ENTRY, "utf8");
-  console.log(`entry.txt written: ${target}`);
-  console.log(`code points: ${codePointCount(ENTRY)} | utf-8 bytes: ${bytes} | mode: 0644`);
+  const outPath = join(outDir, "entry.txt");
+  writeFileSync(outPath, ENTRY, "utf8");
+  chmodSync(outPath, 0o644);
+  console.log(`${ENTRY}`);
+  console.log(`wrote ${outPath}: ${charCount(ENTRY)} characters, ${byteCount(ENTRY)} bytes`);
 }
 
-try {
-  main();
-} catch (err) {
-  const message = err instanceof Error ? err.message : String(err);
-  console.error(`refusing to write entry.txt — ${message}`);
-  process.exitCode = 1;
-}
+main();
