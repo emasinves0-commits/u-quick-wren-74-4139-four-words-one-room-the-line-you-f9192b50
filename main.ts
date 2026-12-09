@@ -10,11 +10,14 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-// The entry. A mother asks who has been keeping her son's house paid for.
-// The speaker answers for him, kindly, and the kindness is the leak:
-// since March the payments have been hers, and he never told his mother.
+// The entry. His mom asks who has been paying the mortgage, with him
+// sitting right there. The speaker answers for him, kindly, and the
+// kindness is the leak: since March the payments have been the
+// speaker's, and he never told his mother. The stumble ("Well, me.
+// I— since March") is the regret arriving mid-sentence, in front of
+// the one person who was never supposed to hear it.
 const ENTRY =
-  "His mother asked who'd been paying the mortgage. \"He has. Well — I have, since March, he just didn't want you to—\"";
+  "His mom asked who'd been paying the mortgage, him right there. \"He has. Well, me. I— since March. He didn't want you to—\"";
 
 const GATE_MIN = 1;
 const GATE_MAX = 140;
