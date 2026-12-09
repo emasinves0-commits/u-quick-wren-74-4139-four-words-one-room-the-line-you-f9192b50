@@ -23,6 +23,16 @@ const ENTRY =
 const GATE_MIN = 1;
 const GATE_MAX = 140;
 
+// A second, independent count of the same gate, kept deliberately
+// separate from charCount: the scorer measures the entry in
+// characters, but the file on disk is bytes, and the two numbers
+// legitimately differ wherever the line uses a multi-byte character
+// (the em dashes). Logging both makes a silent encoding drift
+// visible in the run output instead of hiding it.
+function describeSize(text: string): string {
+  return `${charCount(text)} characters, ${byteCount(text)} bytes`;
+}
+
 // Count what the gate counts: Unicode code points, so an em dash is
 // one character here even though it is three bytes on disk.
 function charCount(text: string): number {
@@ -69,16 +79,34 @@ function assertSpokenShape(text: string): void {
   }
 }
 
+// Resolve where the sealed scorer expects the entry. The platform
+// sets MAKEFUN_OUTPUT_DIR; OUTPUT_DIR is honoured as a fallback for
+// local runs, and /output is the documented default. Order matters:
+// the platform variable must win so a stray local setting can never
+// redirect the graded file.
+function resolveOutputDir(): string {
+  return process.env.MAKEFUN_OUTPUT_DIR ?? process.env.OUTPUT_DIR ?? "/output";
+}
+
+// Write the entry exactly as the judge reads it: the raw UTF-8 bytes
+// of ENTRY, no trailing newline, no decoration. The file is created
+// with explicit 0644 permissions so the scorer can read it whatever
+// umask the grading container happens to run with.
+function writeEntry(text: string): string {
+  const outDir = resolveOutputDir();
+  mkdirSync(outDir, { recursive: true });
+  const outPath = join(outDir, "entry.txt");
+  writeFileSync(outPath, text, "utf8");
+  chmodSync(outPath, 0o644);
+  return outPath;
+}
+
 function main(): void {
   assertGate(ENTRY);
   assertSpokenShape(ENTRY);
-  const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? process.env.OUTPUT_DIR ?? "/output";
-  mkdirSync(outDir, { recursive: true });
-  const outPath = join(outDir, "entry.txt");
-  writeFileSync(outPath, ENTRY, "utf8");
-  chmodSync(outPath, 0o644);
+  const outPath = writeEntry(ENTRY);
   console.log(`${ENTRY}`);
-  console.log(`wrote ${outPath}: ${charCount(ENTRY)} characters, ${byteCount(ENTRY)} bytes`);
+  console.log(`wrote ${outPath}: ${describeSize(ENTRY)}`);
 }
 
 main();
