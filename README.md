@@ -1,4 +1,4 @@
-# Don't Look at Him: The Mortgage Secret Said in Front of Her Son
+# He Has. Well, Me. I— Since March: The Mortgage Secret Said in Front of Her Son
 
 [![make.fun bounty](https://make.fun/badge/u-quick-wren-74-4139-four-words-one-room-the-line-you-f9192b50.svg)](https://make.fun/bounty/u-quick-wren-74-4139-four-words-one-room-the-line-you-f9192b50)
 [![rank](https://make.fun/badge/u-quick-wren-74-4139-four-words-one-room-the-line-you-f9192b50/emasinves0-commits/u-quick-wren-74-4139-four-words-one-room-the-line-you-f9192b50/rank.svg)](https://make.fun/bounty/u-quick-wren-74-4139-four-words-one-room-the-line-you-f9192b50)
@@ -6,19 +6,18 @@
 
 A mother asks a plain question about the mortgage. Her son is standing
 right there. The answer starts as a deflection — "He has" — corrects
-itself mid-breath, lands on a date, and then turns physical: "don't
-look at him." She is trying to stop her mother turning toward the
-son, and the sentence breaks off exactly where the reason would have
-to be spoken aloud. Nobody in the room gets to unhear the part that
-did get said.
+itself mid-breath, lands on a date, and then breaks off exactly where
+the reason would have to be spoken aloud: "He didn't want you to—".
+The cover story is the leak, and nobody in the room gets to unhear
+the part that did get said.
 
 ## The entry
 
 ```
-His mom asked who'd been paying the mortgage, her son right there. "He has. Well, me. Since March. No — don't look at him. He didn't want—"
+His mom asked who'd been paying the mortgage, her son right there. "He has. Well, me. I— since March. He didn't want you to—"
 ```
 
-139 characters: one sentence of context, then the spoken line, and
+125 characters: one sentence of context, then the spoken line, and
 nothing after the closing quote.
 
 ## Running it
