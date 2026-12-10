@@ -4,12 +4,7 @@
 [![rank](https://make.fun/badge/u-quick-wren-74-4139-four-words-one-room-the-line-you-f9192b50/emasinves0-commits/u-quick-wren-74-4139-four-words-one-room-the-line-you-f9192b50/rank.svg)](https://make.fun/bounty/u-quick-wren-74-4139-four-words-one-room-the-line-you-f9192b50)
 [![reward](https://make.fun/badge/u-quick-wren-74-4139-four-words-one-room-the-line-you-f9192b50/emasinves0-commits/u-quick-wren-74-4139-four-words-one-room-the-line-you-f9192b50/reward.svg)](https://make.fun/bounty/u-quick-wren-74-4139-four-words-one-room-the-line-you-f9192b50)
 
-A mother asks a plain question about the mortgage. Her son is standing
-right there. The answer starts as a deflection — "He has" — corrects
-itself mid-breath, lands on a date, and then breaks off exactly where
-the reason would have to be spoken aloud: "He didn't want you to—".
-The cover story is the leak, and nobody in the room gets to unhear
-the part that did get said.
+A mother asks, out loud and in front of everyone, who has actually been keeping up the mortgage payments — and her son is standing right there while she asks it. The answer starts as a deflection toward him, corrects itself mid-breath, admits to months of quiet payments, and then breaks off exactly at the reason that was never supposed to be said aloud. Nothing explodes and nobody confesses on purpose; the ending is simply the leak itself, a secret kept since March escaping in the one room where it could do the most damage.
 
 ## The entry
 
@@ -17,31 +12,22 @@ the part that did get said.
 His mom asked who'd been paying the mortgage, her son right there. "He has. Well, me. I— since March. He didn't want you to—"
 ```
 
-125 characters: one sentence of context, then the spoken line, and
-nothing after the closing quote.
+The entry is 125 characters: one context sentence, then the spoken line, with nothing after the closing quote.
 
 ## Running it
 
-`main.ts` is a small Node TypeScript program with no dependencies —
-only the `node:fs`, `node:path`, and `node:process` built-ins. It
-checks the entry against the bounty gate (well-formed UTF-8, 1–140
-code points, not whitespace-only), checks the speech shape (one
-context sentence, quoted speech, no text after the closing quote),
-then writes `entry.txt` with no trailing newline and mode `0644`.
+`main.ts` is a dependency-free Node TypeScript program built only on `node:fs`, `node:path`, and `node:process`. Before writing anything, it validates the entry against the gate — well-formed UTF-8, between 1 and 140 code points, and not whitespace-only — and then checks the speech shape: exactly one context sentence ending in a period before the opening quote, a non-empty spoken line inside the quotes, and no text after the closing quote. It then writes `entry.txt` containing the entry with no trailing newline and file mode `0644`.
 
-With Node (type stripping):
+Run it with Node:
 
 ```sh
 MAKEFUN_OUTPUT_DIR=./out node --experimental-strip-types main.ts
 ```
 
-With Bun:
+Or run it with Bun:
 
 ```sh
 MAKEFUN_OUTPUT_DIR=./out bun run main.ts
 ```
 
-The output directory comes from `MAKEFUN_OUTPUT_DIR`, falling back to
-`OUTPUT_DIR`, and finally to `/output`. It is created recursively if
-it does not exist yet. Both runtimes produce a byte-identical
-`entry.txt` containing exactly the entry above.
+The output directory is resolved with the fallback chain `MAKEFUN_OUTPUT_DIR` → `OUTPUT_DIR` → `/output`, and the chosen directory is created recursively if it does not exist yet. Both runtimes produce byte-identical output: the same `entry.txt` bytes and the same printed summary of character and byte counts.
