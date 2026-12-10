@@ -1,114 +1,150 @@
-// Four Words, One Room: The Line You Said Out Loud — revision build.
-//
-// The bounty wants one line of direct speech, said out loud in a room
-// and regretted in the same breath, with at most one sentence of
-// context in front of it. The gate is plain: UTF-8 text, 1 to 140
-// characters, not only whitespace. This program proves the line fits
-// that gate and writes it to /output/entry.txt byte-for-byte, with no
-// trailing newline and no decoration — exactly as the judge reads it.
-
+// Entry writer for the mortgage-secret line: validates the text,
+// then writes it byte-for-byte to entry.txt in the output directory.
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import process from "node:process";
 
-// The entry. A mother asks who has been paying the mortgage with her
-// son standing right there. The woman answering for him means to
-// cover for him, and the cover is the leak: the payments have been
-// hers since March. The regret is in the stumble itself — "Well, me.
-// I— since March" — and the sentence breaks off exactly where the
-// reason would have to be spoken aloud. Naming the son ("her son
-// right there") makes the room legible at a glance: the worst
-// listener is present for every word. Room, secret, worst listener,
-// and the wish to unsay it are all inside the line itself.
+// The complete entry text. It is a single line made of one context
+// sentence followed by one spoken line in straight ASCII quotes.
 const ENTRY =
   "His mom asked who'd been paying the mortgage, her son right there. \"He has. Well, me. I— since March. He didn't want you to—\"";
 
-const GATE_MIN = 1;
-const GATE_MAX = 140;
+// The bounty gate allows at most 140 characters, counted as code
+// points rather than UTF-16 code units or UTF-8 bytes.
+const MAX_CODE_POINTS = 140;
+const MIN_CODE_POINTS = 1;
+const OUTPUT_FILENAME = "entry.txt";
+const OUTPUT_MODE = 0o644;
 
-// A second, independent count of the same gate, kept deliberately
-// separate from charCount: the scorer measures the entry in
-// characters, but the file on disk is bytes, and the two numbers
-// legitimately differ wherever the line uses a multi-byte character
-// (the em dashes). Logging both makes a silent encoding drift
-// visible in the run output instead of hiding it.
-function describeSize(text: string): string {
-  return `${charCount(text)} characters, ${byteCount(text)} bytes`;
-}
-
-// Count what the gate counts: Unicode code points, so an em dash is
-// one character here even though it is three bytes on disk.
-function charCount(text: string): number {
-  return [...text].length;
-}
-
-function byteCount(text: string): number {
-  return Buffer.byteLength(text, "utf8");
-}
-
-// Refuse to write anything the sealed scorer would mark invalid.
-// Failing loudly here beats shipping a silent zero.
-function assertGate(text: string): void {
-  if (text.trim() === "") {
-    throw new Error("entry is blank; the gate needs real text");
+// Reject strings that cannot be encoded as well-formed UTF-8.
+// A JavaScript string can hold lone surrogates, which have no
+// valid UTF-8 encoding, so they are treated as malformed input.
+function assertWellFormedUtf8(value: string): void {
+  for (let index = 0; index < value.length; index += 1) {
+    const unit = value.charCodeAt(index);
+    const isHighSurrogate = unit >= 0xd800 && unit <= 0xdbff;
+    const isLowSurrogate = unit >= 0xdc00 && unit <= 0xdfff;
+    if (isHighSurrogate) {
+      const next = value.charCodeAt(index + 1);
+      const hasLowPartner = next >= 0xdc00 && next <= 0xdfff;
+      if (!hasLowPartner) {
+        throw new Error("ENTRY is not well-formed UTF-8: lone high surrogate.");
+      }
+      index += 1;
+    } else if (isLowSurrogate) {
+      throw new Error("ENTRY is not well-formed UTF-8: lone low surrogate.");
+    }
   }
-  const n = charCount(text);
-  if (n < GATE_MIN || n > GATE_MAX) {
-    throw new Error(`entry is ${n} characters; the gate allows ${GATE_MIN}-${GATE_MAX}`);
-  }
-}
-
-// The first judging criterion is shape: a quoted line of speech with
-// at most one sentence of context in front of it. Check that shape so
-// a careless edit cannot quietly turn the entry into narration, which
-// loses to any on-subject line.
-function assertSpokenShape(text: string): void {
-  const open = text.indexOf('"');
-  const close = text.lastIndexOf('"');
-  if (open === -1 || close <= open) {
-    throw new Error("entry carries no quoted line of speech");
-  }
-  const spoken = text.slice(open + 1, close).trim();
-  if (spoken === "") {
-    throw new Error("the quoted line is empty");
-  }
-  const context = text.slice(0, open).trim();
-  const contextSentences = context === "" ? 0 : (context.match(/[.!?]+/g) ?? []).length;
-  if (contextSentences > 1) {
-    throw new Error(`context has ${contextSentences} sentences; at most one is allowed`);
-  }
-  if (text.slice(close + 1).trim() !== "") {
-    throw new Error("text after the quoted line; nothing may follow it");
+  // Round-tripping through a UTF-8 buffer must reproduce the
+  // original string exactly; replacement characters would mean
+  // some part of the input did not survive encoding.
+  const roundTripped = Buffer.from(value, "utf8").toString("utf8");
+  if (roundTripped !== value) {
+    throw new Error("ENTRY is not well-formed UTF-8: encoding is lossy.");
   }
 }
 
-// Resolve where the sealed scorer expects the entry. The platform
-// sets MAKEFUN_OUTPUT_DIR; OUTPUT_DIR is honoured as a fallback for
-// local runs, and /output is the documented default. Order matters:
-// the platform variable must win so a stray local setting can never
-// redirect the graded file.
+// Count Unicode code points, so an em dash counts once even
+// though it occupies three bytes in UTF-8.
+function countCodePoints(value: string): number {
+  return [...value].length;
+}
+
+// Apply the general gate checks: well-formed text, a length
+// inside the allowed window, and real content rather than
+// whitespace alone.
+function validateGate(value: string): void {
+  assertWellFormedUtf8(value);
+  const count = countCodePoints(value);
+  if (count < MIN_CODE_POINTS || count > MAX_CODE_POINTS) {
+    throw new Error(
+      `ENTRY must contain ${MIN_CODE_POINTS}-${MAX_CODE_POINTS} code points, got ${count}.`,
+    );
+  }
+  if (value.trim().length === 0) {
+    throw new Error("ENTRY must not be whitespace-only.");
+  }
+}
+
+// Count occurrences of a single character, used to make sure
+// the speech uses exactly one pair of straight quotes.
+function countOccurrences(value: string, needle: string): number {
+  let total = 0;
+  for (const character of value) {
+    if (character === needle) {
+      total += 1;
+    }
+  }
+  return total;
+}
+
+// Check the required shape: exactly one context sentence that
+// ends with a period before the opening quote, a non-empty
+// spoken line between the quotes, and nothing at all after
+// the closing quote.
+function validateSpeechShape(value: string): void {
+  if (countOccurrences(value, "\"") !== 2) {
+    throw new Error("ENTRY must contain exactly one pair of double quotes.");
+  }
+  const openingQuote = value.indexOf("\"");
+  const closingQuote = value.lastIndexOf("\"");
+  if (openingQuote <= 0 || closingQuote <= openingQuote) {
+    throw new Error("ENTRY must place speech after the context sentence.");
+  }
+  if (closingQuote !== value.length - 1) {
+    throw new Error("ENTRY must end at the closing quote with no trailing text.");
+  }
+  const context = value.slice(0, openingQuote).trimEnd();
+  const speech = value.slice(openingQuote + 1, closingQuote);
+  if (speech.trim().length === 0) {
+    throw new Error("ENTRY speech inside the quotes must not be empty.");
+  }
+  if (!context.endsWith(".")) {
+    throw new Error("ENTRY context must end with a period before the quote.");
+  }
+  const sentenceCount = countOccurrences(context, ".");
+  if (sentenceCount !== 1) {
+    throw new Error(
+      `ENTRY context must be exactly one sentence, found ${sentenceCount} periods.`,
+    );
+  }
+}
+
+// Resolve where the entry file belongs. An explicit make.fun
+// output directory wins, then a generic output directory, and
+// finally the conventional container path.
 function resolveOutputDir(): string {
   return process.env.MAKEFUN_OUTPUT_DIR ?? process.env.OUTPUT_DIR ?? "/output";
 }
 
-// Write the entry exactly as the judge reads it: the raw UTF-8 bytes
-// of ENTRY, no trailing newline, no decoration. The file is created
-// with explicit 0644 permissions so the scorer can read it whatever
-// umask the grading container happens to run with.
-function writeEntry(text: string): string {
-  const outDir = resolveOutputDir();
-  mkdirSync(outDir, { recursive: true });
-  const outPath = join(outDir, "entry.txt");
-  writeFileSync(outPath, text, "utf8");
-  chmodSync(outPath, 0o644);
-  return outPath;
+// Create the output directory (and any parents) if needed so
+// the write step can assume the destination exists.
+function ensureOutputDir(directory: string): void {
+  mkdirSync(directory, { recursive: true });
 }
 
+// Write the entry exactly as defined, with no trailing newline,
+// then set a predictable readable mode regardless of umask.
+function writeEntry(directory: string, value: string): string {
+  const outputPath = join(directory, OUTPUT_FILENAME);
+  writeFileSync(outputPath, value, "utf8");
+  chmodSync(outputPath, OUTPUT_MODE);
+  return outputPath;
+}
+
+// Validate, write, and report. The printed summary counts
+// characters as code points and bytes as UTF-8 bytes, both
+// computed from the entry itself rather than hardcoded.
 function main(): void {
-  assertGate(ENTRY);
-  assertSpokenShape(ENTRY);
-  const outPath = writeEntry(ENTRY);
-  console.log(`${ENTRY}`);
-  console.log(`wrote ${outPath}: ${describeSize(ENTRY)}`);
+  validateGate(ENTRY);
+  validateSpeechShape(ENTRY);
+  const outputDir = resolveOutputDir();
+  ensureOutputDir(outputDir);
+  const outputPath = writeEntry(outputDir, ENTRY);
+  const characterCount = countCodePoints(ENTRY);
+  const byteCount = Buffer.byteLength(ENTRY, "utf8");
+  console.log(ENTRY);
+  console.log(`wrote ${outputPath}: ${characterCount} characters, ${byteCount} bytes`);
 }
 
 main();
