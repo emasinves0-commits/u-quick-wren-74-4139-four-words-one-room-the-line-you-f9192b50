@@ -13,12 +13,14 @@ import { join } from "node:path";
 // The entry. A mother asks who has been paying the mortgage with her
 // son standing right there. The woman answering for him means to
 // cover for him, and the cover is the leak: the payments have been
-// hers since March. The regret is enacted, not described — she hears
-// herself, tries to stop her mother turning toward him ("don't look
-// at him"), and breaks off mid-defense. Room, secret, worst listener,
+// hers since March. The regret is in the stumble itself — "Well, me.
+// I— since March" — and the sentence breaks off exactly where the
+// reason would have to be spoken aloud. Naming the son ("her son
+// right there") makes the room legible at a glance: the worst
+// listener is present for every word. Room, secret, worst listener,
 // and the wish to unsay it are all inside the line itself.
 const ENTRY =
-  "His mom asked who'd been paying the mortgage, her son right there. \"He has. Well, me. Since March. No — don't look at him. He didn't want—\"";
+  "His mom asked who'd been paying the mortgage, her son right there. \"He has. Well, me. I— since March. He didn't want you to—\"";
 
 const GATE_MIN = 1;
 const GATE_MAX = 140;
